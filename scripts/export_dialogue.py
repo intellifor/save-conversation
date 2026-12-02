@@ -57,7 +57,8 @@ LEGACY_TOOL_ROOTS = {
 UNIFIED_PREPARED_ROOT = Path(".save-conversation/prepared")
 _NAME_RE = re.compile(r"\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
 _WARNING_RE = re.compile(
-    r"(?:Line \d+ (?:is not valid JSON|uses an unknown schema|has invalid message fields|has an unsupported message source)\."
+    r"(?:Line \d+ (?:is not valid JSON|uses an unknown schema(?: \(type: [a-z0-9][a-z0-9_-]{0,39}\))?"
+    r"|has invalid message fields|has an unsupported message source)\."
     r"|Capture status: (?:transcript-unavailable|unsupported-transcript-format|unknown)\."
     r"|No visible messages available for export\."
     r"|The host harness did not expose a readable local session transcript; "
@@ -338,6 +339,37 @@ def _check_document(path: Path, *, verbatim: bool) -> None:
     _require(check.returncode in {0, 1} and not check.stdout and not check.stderr)
 
 
+class NoteStructureError(ValueError):
+    """Summary note skeleton problem; the message holds only fixed strings and volume file names."""
+
+
+NOTE_REQUIRED_HEADINGS = (
+    "## Context",
+    "## Confirmed Decisions",
+    "## Candidate Options & Rationale",
+    "## Rejected or Deferred Options",
+    "## Open Questions",
+    "## Follow-Up Actions",
+)
+
+
+def _check_note_structure(note: Path, volumes: list[Path]) -> None:
+    """Require the summary note to keep the template skeleton and link every dialogue volume."""
+
+    try:
+        text = note.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        raise NoteStructureError("summary note is not readable UTF-8 text") from None
+    lines = [line.rstrip() for line in text.splitlines()]
+    problems = []
+    if "- Status: NON-AUTHORITATIVE" not in lines:
+        problems.append("missing '- Status: NON-AUTHORITATIVE' line")
+    problems += [f"missing heading '{heading}'" for heading in NOTE_REQUIRED_HEADINGS if heading not in lines]
+    problems += [f"missing link to {path.name}" for path in volumes if f"]({path.name})" not in text]
+    if problems:
+        raise NoteStructureError("summary note does not follow the note template: " + "; ".join(problems))
+
+
 def _verify_documents(documents: list[tuple[Path, str]], output: Path, note: Path, root: Path) -> None:
     """Recompute and compare all volumes byte-for-byte without mutating files or staging area."""
 
@@ -350,6 +382,7 @@ def _verify_documents(documents: list[tuple[Path, str]], output: Path, note: Pat
         _document_path(path, root.resolve(strict=True))
         _require(path.is_file() and path.read_bytes() == text.encode("utf-8"))
     _require(note.is_file())
+    _check_note_structure(note, [path for path, _ in documents])
     for path, _ in documents:
         _check_document(path, verbatim=True)
     _check_document(note, verbatim=False)
@@ -441,6 +474,9 @@ def main() -> int:
         result["files"] = [str(path) for path, _ in documents]
         print(json.dumps(result, ensure_ascii=False))
         return 0
+    except NoteStructureError as error:
+        print(f"Dialogue verification failed: {error}", file=sys.stderr)
+        return 2
     except (OSError, TypeError, ValueError, UnicodeError, KeyError, subprocess.TimeoutExpired):
         operation = "verification" if args.verify else "export"
         print(f"Dialogue {operation} failed: check source, review coverage, paths, documents and the 256 KiB limit.", file=sys.stderr)

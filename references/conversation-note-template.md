@@ -38,4 +38,4 @@ Use for discussions that have not yet become formal project specifications or wh
 - [ ] <Action item, target document, or verification step.>
 ```
 
-Replace all placeholders, link every generated dialogue volume using relative links, and sanitize any sensitive references with `[REDACTED: <category>]` without citing local transcript paths or session IDs.
+Keep the `- Status: NON-AUTHORITATIVE` line and the six `##` headings exactly as written above (the body may use the repository's working language); `export_dialogue.py --verify` fails when any of them or a dialogue volume link is missing. Replace all placeholders, link every generated dialogue volume using relative links, and sanitize any sensitive references with `[REDACTED: <category>]` without citing local transcript paths or session IDs.

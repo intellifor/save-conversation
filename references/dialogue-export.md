@@ -62,7 +62,7 @@ python3 '<SKILL_DIR>/scripts/export_dialogue.py' \
   --title '<Title>' --date 'YYYY-MM-DD' --tool '<TOOL>'
 ```
 
-For missing-source exports, pass `--missing-source` with the same metadata flags plus `--verify` (without `--prepared` or `--review`). `--verify` requires the summary note to exist, re-validates `prepared_sha256` and the review manifest, compares every dialogue volume byte-for-byte, and runs `git diff --no-index --check` without touching files or the Git index (exempting `blank-at-eol`, `blank-at-eof`, and `space-before-tab` only on byte-matched dialogue volumes while enforcing strict whitespace checks on the summary note). Never run `git add -N` or `git reset` to assist verification.
+For missing-source exports, pass `--missing-source` with the same metadata flags plus `--verify` (without `--prepared` or `--review`). `--verify` requires the summary note to exist, checks that it keeps the template skeleton (the `- Status: NON-AUTHORITATIVE` line, the six `##` section headings, and a relative link to every dialogue volume) and names anything missing on stderr, re-validates `prepared_sha256` and the review manifest, compares every dialogue volume byte-for-byte, and runs `git diff --no-index --check` without touching files or the Git index (exempting `blank-at-eol`, `blank-at-eof`, and `space-before-tab` only on byte-matched dialogue volumes while enforcing strict whitespace checks on the summary note). Never run `git add -N` or `git reset` to assist verification.
 
 Success prints `"verified": true`; failure exits with code `2` without mutating files.
 

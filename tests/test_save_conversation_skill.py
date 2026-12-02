@@ -143,7 +143,14 @@ class SaveConversationSkillStandardTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(exp_res.returncode, 0, exp_res.stderr)
-            note_out.write_text("# API Contract Design\n\n- Dialogue Record: [2026-12-02-api-design-dialogue](2026-12-02-api-design-dialogue.md)\n", encoding="utf-8")
+            template_headings = [line for line in self.summary_template.splitlines() if line.startswith("## ")]
+            self.assertEqual(len(template_headings), 6)
+            note_out.write_text(
+                "# API Contract Design\n\n- Status: NON-AUTHORITATIVE\n"
+                "- Dialogue Record: [2026-12-02-api-design-dialogue](2026-12-02-api-design-dialogue.md)\n"
+                + "".join(f"\n{heading}\n\n- None\n" for heading in template_headings),
+                encoding="utf-8",
+            )
 
             ver_res = subprocess.run(
                 [

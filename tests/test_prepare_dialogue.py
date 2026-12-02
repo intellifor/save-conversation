@@ -68,6 +68,52 @@ class PrepareDialogueTests(unittest.TestCase):
         self.assertIn("docs/a.md", text)
         self.assertGreaterEqual(result["redaction_count"], 4)
 
+    def test_home_path_redaction_stops_at_prose_but_keeps_spaced_directories(self) -> None:
+        content = (
+            "Config lives at /Users/alice/private/config.env and it currently contains settings.\n"
+            "Notes are in /Users/alice/My Documents/Team Notes/plan.md today.\n"
+            "Contract: /Users/alice/Google Drive File Stream/client-x/contract.pdf\n"
+            "Compare /Users/alice/a.env and then /Users/alice/b.env here.\n"
+            "Budget: /Users/alice/finance/Q3 budget.xlsx"
+        )
+        self.write(self.message("1", "user", "prompt", content))
+        result = prepare_dialogue.prepare(self.journal, self.root, fmt="hook-journal")
+        self.assertEqual(
+            result["messages"][0]["content"],
+            "Config lives at [REDACTED: local-path] and it currently contains settings.\n"
+            "Notes are in [REDACTED: local-path] today.\n"
+            "Contract: [REDACTED: local-path]\n"
+            # Prose between two paths on one line is swallowed: over-redaction is the safe side.
+            "Compare [REDACTED: local-path] here.\n"
+            # Known limit: a space in the final path segment ends the match, so the tail of
+            # that file name survives. Semantic review (Layer 2) must redact it.
+            "Budget: [REDACTED: local-path] budget.xlsx",
+        )
+        self.assertNotIn("alice", result["messages"][0]["content"])
+
+    def test_claude_metadata_records_are_ignored_and_unknown_types_are_named(self) -> None:
+        claude_jsonl = Path(self.temporary_directory.name) / "claude-metadata.jsonl"
+        events = [
+            {"type": "mode", "mode": "acceptEdits"},
+            {"type": "file-history-delta", "delta": {}},
+            {"type": "user", "cwd": str(self.root), "uuid": "u1", "message": {"role": "user", "content": "Visible question"}},
+            {"type": "assistant", "message": {"id": "msg_01", "role": "assistant", "content": [{"type": "text", "text": "Visible answer"}]}},
+        ]
+        claude_jsonl.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+        result = prepare_dialogue.prepare(claude_jsonl, self.root, tool="claude-code")
+        self.assertEqual((result["completeness"], result["warnings"]), ("COMPLETE", []))
+
+        events.append({"type": "future-record", "payload": "HIDDEN_PAYLOAD"})
+        events.append({"type": "Not A Safe Name!", "payload": "HIDDEN_PAYLOAD"})
+        claude_jsonl.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+        result = prepare_dialogue.prepare(claude_jsonl, self.root, tool="claude-code")
+        self.assertEqual(result["completeness"], "PARTIAL")
+        self.assertEqual(
+            result["warnings"],
+            ["Line 5 uses an unknown schema (type: future-record).", "Line 6 uses an unknown schema."],
+        )
+        self.assertNotIn("HIDDEN_PAYLOAD", json.dumps(result))
+
     def test_native_claude_session_jsonl_extracts_visible_turns_without_hooks(self) -> None:
         claude_jsonl = Path(self.temporary_directory.name) / "claude-session.jsonl"
         events = [

@@ -91,9 +91,22 @@ class ExportDialogueTests(unittest.TestCase):
     def git_fingerprint(self) -> tuple[bytes, bytes]:
         return ((self.root / ".git/index").read_bytes(), (self.root / ".git/config").read_bytes())
 
-    def write_note(self, text: str = "# Synthetic Summary\n\nConfirmed synthetic conclusion.\n") -> None:
+    def note_text(self) -> str:
+        return (
+            "# Synthetic Summary\n\n"
+            "- Status: NON-AUTHORITATIVE\n"
+            f"- Dialogue Record: [{self.output.stem}]({self.output.name})\n\n"
+            "## Context\n\nSynthetic context.\n\n"
+            "## Confirmed Decisions\n\n- Confirmed synthetic conclusion.\n\n"
+            "## Candidate Options & Rationale\n\n- None\n\n"
+            "## Rejected or Deferred Options\n\n- None\n\n"
+            "## Open Questions\n\n- None\n\n"
+            "## Follow-Up Actions\n\n- [ ] None\n"
+        )
+
+    def write_note(self, text: str | None = None) -> None:
         self.notes.mkdir(parents=True, exist_ok=True)
-        self.note.write_text(text, encoding="utf-8")
+        self.note.write_text(self.note_text() if text is None else text, encoding="utf-8")
 
     def test_supports_any_standard_harness_slug_and_enforces_require_captured_source_policy(self) -> None:
         staged_msgs = [
@@ -167,6 +180,40 @@ class ExportDialogueTests(unittest.TestCase):
         self.assertEqual(ver.returncode, 0, ver.stderr)
         self.assertIs(json.loads(ver.stdout)["verified"], True)
         self.assertEqual(self.git_fingerprint(), fingerprint)
+
+    def test_verify_rejects_summary_note_that_ignores_the_template(self) -> None:
+        self.write_artifacts([self.user("Synthetic question"), self.final("Synthetic answer")])
+        self.assertEqual(self.export().returncode, 0)
+        self.write_note("# Free-form Summary\n\nConfirmed synthetic conclusion.\n")
+        ver = self.export(verify=True)
+        self.assertEqual(ver.returncode, 2)
+        self.assertIn("summary note does not follow the note template", ver.stderr)
+        self.assertIn("missing heading '## Confirmed Decisions'", ver.stderr)
+        self.assertIn(f"missing link to {self.output.name}", ver.stderr)
+        self.write_note(self.note_text().replace("## Open Questions\n", "## Questions\n"))
+        ver = self.export(verify=True)
+        self.assertEqual(ver.returncode, 2)
+        self.assertIn("missing heading '## Open Questions'", ver.stderr)
+        self.write_note()
+        ver = self.export(verify=True)
+        self.assertEqual(ver.returncode, 0, ver.stderr)
+
+    def test_typed_unknown_schema_warnings_are_allowlisted_strictly(self) -> None:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("export_dialogue", SCRIPT_PATH)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        pattern = module._WARNING_RE
+        self.assertIsNotNone(pattern.fullmatch("Line 36 uses an unknown schema."))
+        self.assertIsNotNone(pattern.fullmatch("Line 36 uses an unknown schema (type: file-history-delta)."))
+        for unsafe in (
+            "Line 36 uses an unknown schema (type: Not Safe!).",
+            "Line 36 uses an unknown schema (type: " + "a" * 41 + ").",
+            "Line 36 uses an unknown schema (type: x) and more.",
+        ):
+            self.assertIsNone(pattern.fullmatch(unsafe))
 
     def test_large_dialogue_splits_between_messages_and_rejects_oversize_single_message(self) -> None:
         messages = [self.user(f"MSG_{i}_START\n" + str(i) * (70 * 1024) + f"\nMSG_{i}_END") for i in range(5)]

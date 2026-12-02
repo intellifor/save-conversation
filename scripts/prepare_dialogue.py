@@ -84,7 +84,10 @@ _PRIVATE_KEY_RE = re.compile(
     r"-----BEGIN [^-\n]*PRIVATE KEY-----.*?-----END [^-\n]*PRIVATE KEY-----",
     re.DOTALL,
 )
-_HOME_PATH_RE = re.compile(r"/(?:Users|home)/[^/\s]+/[A-Za-z0-9._~+/ -]+")
+# A space stays inside the path only while a later "/" follows on the same line through
+# path-like characters (for example "Google Drive File Stream/x"). Trailing prose with no
+# further "/" is left alone; when in doubt this errs toward over-redaction.
+_HOME_PATH_RE = re.compile(r"/(?:Users|home)/[^/\s]+/(?:[A-Za-z0-9._~+/-]| (?=[A-Za-z0-9._~+ -]*/))+")
 _CONTROL_LINE_RES = (
     re.compile(r"(?i)^\s*(?:continue|go on|proceed|next|next step)\s*[.!]*\s*$"),
     re.compile(r"(?i)^\s*(?:git\s+(?:commit|push|status|diff)|commit|push)\s*[.!]*\s*$"),
@@ -519,8 +522,18 @@ _CLAUDE_IGNORED_TYPES = {
     "custom-title", "agent-name", "file-history-snapshot", "atis-latch",
     "api-request-shape", "api-request-blob", "api-request", "bridge-session",
     "tools-used", "system", "cost-state", "summary",
+    "mode", "file-history-delta",
 }
 _CLAUDE_TOOL_BLOCKS = {"tool_use", "server_tool_use"}
+_SCHEMA_TYPE_NAME_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
+
+
+def _unknown_schema_warning(line_number: int, record_type: Any) -> str:
+    """Name the unknown record type only when it is a short, safe schema identifier."""
+
+    if isinstance(record_type, str) and _SCHEMA_TYPE_NAME_RE.fullmatch(record_type):
+        return f"Line {line_number} uses an unknown schema (type: {record_type})."
+    return f"Line {line_number} uses an unknown schema."
 
 
 def _iter_claude_session_events(journal: Path) -> list[tuple[int, dict[str, Any] | None, str | None]]:
@@ -546,7 +559,7 @@ def _iter_claude_session_events(journal: Path) -> list[tuple[int, dict[str, Any]
                 recognized = True
                 continue
             if rtype not in {"user", "assistant"}:
-                warnings.append((line_number, None, f"Line {line_number} uses an unknown schema."))
+                warnings.append((line_number, None, _unknown_schema_warning(line_number, rtype)))
                 continue
             recognized = True
             if raw.get("isMeta") or raw.get("isSidechain"):
