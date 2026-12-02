@@ -522,7 +522,7 @@ _CLAUDE_IGNORED_TYPES = {
     "custom-title", "agent-name", "file-history-snapshot", "atis-latch",
     "api-request-shape", "api-request-blob", "api-request", "bridge-session",
     "tools-used", "system", "cost-state", "summary",
-    "mode", "file-history-delta",
+    "mode", "file-history-delta", "relocated",
 }
 _CLAUDE_TOOL_BLOCKS = {"tool_use", "server_tool_use"}
 _SCHEMA_TYPE_NAME_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")

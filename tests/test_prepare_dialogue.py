@@ -114,6 +114,29 @@ class PrepareDialogueTests(unittest.TestCase):
         )
         self.assertNotIn("HIDDEN_PAYLOAD", json.dumps(result))
 
+    def test_claude_relocated_records_are_ignored_without_leaking_paths(self) -> None:
+        claude_jsonl = Path(self.temporary_directory.name) / "claude-relocated.jsonl"
+        events = [
+            {"type": "relocated", "relocatedCwd": "/Users/alice/secret-worktree", "sessionId": "SESSION_ID_X"},
+            {"type": "user", "cwd": str(self.root), "uuid": "u1", "message": {"role": "user", "content": "Visible question"}},
+            {"type": "relocated", "relocatedCwd": "/Users/alice/secret-worktree", "sessionId": "SESSION_ID_X"},
+            {"type": "assistant", "message": {"id": "msg_01", "role": "assistant", "content": [{"type": "text", "text": "Visible answer"}]}},
+        ]
+        claude_jsonl.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+        result = prepare_dialogue.prepare(claude_jsonl, self.root, tool="claude-code")
+        self.assertEqual((result["completeness"], result["warnings"]), ("COMPLETE", []))
+        self.assertEqual([m["content"] for m in result["messages"]], ["Visible question", "Visible answer"])
+        serialized = json.dumps(result)
+        self.assertNotIn("secret-worktree", serialized)
+        self.assertNotIn("SESSION_ID_X", serialized)
+
+        # A near-miss type name must still fail closed.
+        events.append({"type": "relocated-v2", "relocatedCwd": "/Users/alice/secret-worktree"})
+        claude_jsonl.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+        result = prepare_dialogue.prepare(claude_jsonl, self.root, tool="claude-code")
+        self.assertEqual(result["completeness"], "PARTIAL")
+        self.assertEqual(result["warnings"], ["Line 5 uses an unknown schema (type: relocated-v2)."])
+
     def test_native_claude_session_jsonl_extracts_visible_turns_without_hooks(self) -> None:
         claude_jsonl = Path(self.temporary_directory.name) / "claude-session.jsonl"
         events = [
