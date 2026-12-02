@@ -61,11 +61,10 @@ npx skills add ssh://git@<your-forgejo-host>/intellifor/save-conversation.git -g
 Or symlink a local checkout into standard global skill directories (keeping the link name `save-conversation`):
 
 ```bash
-ln -s ~/Developer/save-conversation-skill ~/.agents/skills/save-conversation
-ln -s ~/Developer/save-conversation-skill ~/.claude/skills/save-conversation
-ln -s ~/Developer/save-conversation-skill ~/.codex/skills/save-conversation
-ln -s ~/Developer/save-conversation-skill ~/.gemini/config/skills/save-conversation
+ln -s /path/to/save-conversation ~/.agents/skills/save-conversation
 ```
+
+The same link can be placed under `~/.claude/skills/`, `~/.codex/skills/`, or `~/.gemini/config/skills/` for harnesses that read those directories.
 
 > When a repository also contains a project-scoped `.agents/skills/save-conversation`, standard harnesses give workspace skills higher precedence automatically—allowing Mode A and Mode B to coexist seamlessly.
 
