@@ -1,0 +1,230 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts/prepare_dialogue.py"
+SPEC = importlib.util.spec_from_file_location("prepare_dialogue", SCRIPT_PATH)
+assert SPEC is not None and SPEC.loader is not None
+prepare_dialogue = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(prepare_dialogue)
+
+
+class PrepareDialogueTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary_directory.name) / "repo"
+        self.private = self.root / ".codex/transcripts/live"
+        self.private.mkdir(parents=True)
+        self.journal = self.private / "session.jsonl"
+
+    def tearDown(self) -> None:
+        self.temporary_directory.cleanup()
+
+    def write(self, *events: dict[str, object]) -> None:
+        self.journal.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+
+    @staticmethod
+    def message(message_id: str, role: str, kind: str, content: str) -> dict[str, object]:
+        source = "UserPromptSubmit.prompt" if role == "user" else "transcript-visible"
+        return {"schema_version": 1, "event": "message", "message_id": message_id, "source": source, "role": role, "kind": kind, "content": content}
+
+    def test_filters_control_messages_and_preserves_substantive_order(self) -> None:
+        self.write(
+            self.message("1", "user", "prompt", "continue"),
+            self.message("2", "user", "prompt", "Keep this question\ngit commit\nand this rationale"),
+            self.message("3", "assistant", "commentary", "Progress update"),
+            self.message("4", "user", "save-command", "$save-conversation"),
+        )
+        result = prepare_dialogue.prepare(self.journal, self.root, fmt="hook-journal")
+        self.assertEqual([item["content"] for item in result["messages"]], ["Keep this question\nand this rationale", "Progress update"])
+        self.assertEqual(result["filtered_counts"], {"embedded-control-lines": 1, "navigation": 1, "save-command": 1})
+        self.assertEqual(result["completeness"], "COMPLETE")
+
+    def test_redacts_credentials_private_keys_and_paths(self) -> None:
+        private_key_block = "\n".join([
+            "-----BEGIN " + "PRIVATE KEY-----",
+            "placeholder",
+            "-----END " + "PRIVATE KEY-----",
+        ])
+        content = f"api_key=abc123 Bearer token-value\n{self.root}/docs/a.md\n/Users/alice/private/file\n{private_key_block}"
+        self.write(self.message("1", "user", "prompt", content))
+        result = prepare_dialogue.prepare(self.journal, self.root, fmt="hook-journal")
+        text = result["messages"][0]["content"]
+        self.assertNotIn("abc123", text)
+        self.assertNotIn("token-value", text)
+        self.assertNotIn("/Users/alice", text)
+        self.assertNotIn("BEGIN PRIVATE KEY", text)
+        self.assertIn("[REDACTED: credential]", text)
+        self.assertIn("[REDACTED: local-path]", text)
+        self.assertIn("[REDACTED: private-key]", text)
+        self.assertIn("docs/a.md", text)
+        self.assertGreaterEqual(result["redaction_count"], 4)
+
+    def test_native_claude_session_jsonl_extracts_visible_turns_without_hooks(self) -> None:
+        claude_jsonl = Path(self.temporary_directory.name) / "claude-session.jsonl"
+        events = [
+            {"type": "queue-operation"},
+            {"type": "user", "cwd": str(self.root), "sessionId": "s1", "uuid": "u1", "message": {"role": "user", "content": "How should we split this module?"}},
+            {"type": "assistant", "message": {"id": "msg_01", "role": "assistant", "content": [{"type": "thinking", "thinking": "HIDDEN_THINKING"}]}},
+            {"type": "assistant", "message": {"id": "msg_01", "role": "assistant", "content": [{"type": "text", "text": "Checking existing dependencies first."}]}},
+            {"type": "assistant", "message": {"id": "msg_01", "role": "assistant", "content": [{"type": "tool_use", "name": "Read", "input": {"file_path": "SECRET_TOOL"}}]}},
+            {"type": "user", "cwd": str(self.root), "sessionId": "s1", "uuid": "u2", "message": {"role": "user", "content": [{"type": "tool_result", "content": "RAW_TOOL_RESULT"}]}},
+            {"type": "api-request-blob", "message": {"role": "system", "content": [{"type": "text", "text": "SYSTEM_PROMPT_SECRET"}]}},
+            {"type": "assistant", "message": {"id": "msg_02", "role": "assistant", "content": [{"type": "text", "text": "Split into two independent packages along contract boundaries."}]}},
+        ]
+        claude_jsonl.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+        result = prepare_dialogue.prepare(claude_jsonl, self.root, tool="claude-code")
+        self.assertEqual(result["completeness"], "COMPLETE")
+        self.assertEqual(
+            [(m["role"], m["kind"], m["content"]) for m in result["messages"]],
+            [
+                ("user", "prompt", "How should we split this module?"),
+                ("assistant", "commentary", "Checking existing dependencies first."),
+                ("assistant", "final", "Split into two independent packages along contract boundaries."),
+            ],
+        )
+        dumped = json.dumps(result)
+        for secret in ("HIDDEN_THINKING", "SECRET_TOOL", "RAW_TOOL_RESULT", "SYSTEM_PROMPT_SECRET"):
+            self.assertNotIn(secret, dumped)
+
+    def test_native_codex_rollout_jsonl_and_auto_discover_work_without_hooks(self) -> None:
+        fake_home = Path(self.temporary_directory.name) / "fake-home"
+        rollout = fake_home / ".codex/sessions/2026/12/02/rollout-test.jsonl"
+        rollout.parent.mkdir(parents=True)
+        events = [
+            {"type": "session_meta", "payload": {"id": "sess_cx_1", "cwd": str(self.root.resolve())}},
+            {"type": "response_item", "payload": {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": "DEV_SECRET"}]}},
+            {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<environment_context>\nCWD_META\n</environment_context>"}]}},
+            {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Please verify exporter path checks"}]}},
+            {"type": "response_item", "payload": {"type": "reasoning", "summary": "HIDDEN_REASONING"}},
+            {"type": "response_item", "payload": {"type": "message", "role": "assistant", "phase": "commentary", "content": [{"type": "output_text", "text": "Reading exporter implementation."}]}},
+            {"type": "response_item", "payload": {"type": "message", "role": "assistant", "phase": "final", "content": [{"type": "output_text", "text": "Verification complete."}]}},
+            {"type": "event_msg", "payload": {"type": "agent_message", "phase": "final", "message": "Verification complete."}},
+        ]
+        rollout.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+
+        discovered = prepare_dialogue.discover_local_journal(self.root.resolve(), home=fake_home)
+        assert discovered is not None
+        disc_path, disc_fmt, disc_tool = discovered
+        self.assertEqual((disc_path, disc_fmt, disc_tool), (rollout.resolve(), "codex", "codex"))
+
+        result = prepare_dialogue.prepare(disc_path, self.root, tool=disc_tool, fmt=disc_fmt)
+        self.assertEqual(result["completeness"], "COMPLETE")
+        self.assertEqual(
+            [(m["role"], m["kind"], m["content"]) for m in result["messages"]],
+            [
+                ("user", "prompt", "Please verify exporter path checks"),
+                ("assistant", "commentary", "Reading exporter implementation."),
+                ("assistant", "final", "Verification complete."),
+            ],
+        )
+        dumped = json.dumps(result)
+        for secret in ("DEV_SECRET", "CWD_META", "HIDDEN_REASONING"):
+            self.assertNotIn(secret, dumped)
+
+    def test_generic_harness_messages_file_marks_context_staged_and_creates_self_ignoring_dir(self) -> None:
+        raw_file = self.root / ".save-conversation/raw/turns.json"
+        raw_file.parent.mkdir(parents=True)
+        raw_file.write_text(
+            json.dumps([
+                {"role": "user", "content": "Question one\ncontinue"},
+                {"role": "assistant", "kind": "final", "content": "Answer one secret=topsecret"},
+            ]),
+            encoding="utf-8",
+        )
+        out_file = self.root / ".save-conversation/prepared/turns.json"
+        cli = subprocess.run(
+            [
+                sys.executable, str(SCRIPT_PATH),
+                "--messages-file", str(raw_file),
+                "--repo-root", str(self.root),
+                "--output", str(out_file),
+                "--tool", "windsurf",
+            ],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(cli.returncode, 0, cli.stderr)
+        self.assertEqual((self.root / ".save-conversation/.gitignore").read_text(encoding="utf-8"), "*\n")
+        payload = json.loads(out_file.read_text(encoding="utf-8"))
+        self.assertEqual(payload["tool"], "windsurf")
+        self.assertEqual(payload["capture_mode"], "context-staged")
+        self.assertEqual(payload["completeness"], "PARTIAL")
+        self.assertNotIn("topsecret", json.dumps(payload))
+        self.assertEqual(payload["messages"][0]["content"], "Question one")
+
+    def test_antigravity_backfills_truncated_content_from_transcript_full_and_ignores_system_checkpoint(self) -> None:
+        logs_dir = Path(self.temporary_directory.name) / "logs-ok"
+        logs_dir.mkdir(parents=True)
+        compact = logs_dir / "transcript.jsonl"
+        full = logs_dir / "transcript_full.jsonl"
+
+        long_user_prompt = ("Long user question: " + ("cross-module contract evaluation details " * 160)).strip()
+        long_commentary = ("Long commentary: " + ("checking stage gates and module boundaries " * 180)).strip()
+        long_final = ("Long final reply: " + ("detailed feasibility conclusion and phased plan " * 220)).strip()
+
+        compact_events = [
+            {"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "content": "<USER_REQUEST>\ntruncated prefix", "truncated_fields": ["content"]},
+            {"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "truncated_fields": ["thinking", "content"], "tool_calls": [{"name": "read_file"}]},
+            {"step_index": 2, "source": "SYSTEM", "type": "CHECKPOINT", "content": "CHECKPOINT_SECRET"},
+            {"step_index": 3, "source": "MODEL", "type": "PLANNER_RESPONSE", "content": "truncated tail", "truncated_fields": ["content"]},
+        ]
+        full_events = [
+            {"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "content": f"<USER_REQUEST>\n{long_user_prompt}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>META_SECRET</ADDITIONAL_METADATA>", "truncated_fields": []},
+            {"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "thinking": "THINK_SECRET", "content": long_commentary, "tool_calls": [{"name": "read_file"}]},
+            {"step_index": 2, "source": "SYSTEM", "type": "CHECKPOINT", "content": "FULL_CHECKPOINT_SECRET"},
+            {"step_index": 3, "source": "MODEL", "type": "PLANNER_RESPONSE", "content": long_final, "truncated_fields": []},
+        ]
+        compact.write_text("".join(json.dumps(item) + "\n" for item in compact_events), encoding="utf-8")
+        full.write_text("".join(json.dumps(item) + "\n" for item in full_events), encoding="utf-8")
+
+        result = prepare_dialogue.prepare(compact, self.root, tool="antigravity", fmt="antigravity")
+        self.assertEqual(result["completeness"], "COMPLETE")
+        self.assertEqual(
+            [(m["role"], m["kind"], m["content"]) for m in result["messages"]],
+            [
+                ("user", "prompt", long_user_prompt),
+                ("assistant", "commentary", long_commentary),
+                ("assistant", "final", long_final),
+            ],
+        )
+        serialized = json.dumps(result)
+        for forbidden in ("META_SECRET", "THINK_SECRET", "CHECKPOINT_SECRET", "FULL_CHECKPOINT_SECRET"):
+            self.assertNotIn(forbidden, serialized)
+
+    def test_antigravity_cli_validates_transcript_path_and_supports_unified_work_dir(self) -> None:
+        conv_id = "dc987dae-a895-4efc-b872-2185b14534bc"
+        fake_home = Path("/Users/synthetic-test-user")
+        valid_journal = fake_home / f".gemini/antigravity/brain/{conv_id}/.system_generated/logs/transcript.jsonl"
+        self.root.mkdir(parents=True, exist_ok=True)
+        resolved_root = self.root.resolve()
+        unified_out = self.root / ".save-conversation/prepared/out.json"
+        raw_transcript = Path(self.temporary_directory.name) / "raw.jsonl"
+        raw_transcript.write_text(
+            json.dumps({"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "content": "<USER_REQUEST>ok</USER_REQUEST>"}) + "\n",
+            encoding="utf-8",
+        )
+        old_env = os.environ.get("ANTIGRAVITY_CONVERSATION_ID")
+        try:
+            os.environ["ANTIGRAVITY_CONVERSATION_ID"] = conv_id
+            self.assertTrue(prepare_dialogue._validate_antigravity_paths(raw_transcript, valid_journal, self.root, resolved_root, unified_out, unified_out.resolve(strict=False)))
+            os.environ["ANTIGRAVITY_CONVERSATION_ID"] = "00000000-0000-0000-0000-000000000000"
+            self.assertFalse(prepare_dialogue._validate_antigravity_paths(raw_transcript, valid_journal, self.root, resolved_root, unified_out, unified_out.resolve(strict=False)))
+        finally:
+            if old_env is None:
+                os.environ.pop("ANTIGRAVITY_CONVERSATION_ID", None)
+            else:
+                os.environ["ANTIGRAVITY_CONVERSATION_ID"] = old_env
+
+
+if __name__ == "__main__":
+    unittest.main()

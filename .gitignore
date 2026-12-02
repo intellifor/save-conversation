@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.DS_Store
+
+# Private staging and transcripts (never commit)
+.save-conversation/
+.claude/transcripts/
+.claude/prepared/
+.codex/transcripts/
+.antigravity/

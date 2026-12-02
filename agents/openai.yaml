@@ -1,0 +1,7 @@
+interface:
+  display_name: "Save Conversation"
+  short_description: "Export sanitized visible dialogue records and distill confirmed conclusions"
+  default_prompt: "Use $save-conversation to export a sanitized record of this conversation and distill confirmed decisions and open questions."
+
+policy:
+  allow_implicit_invocation: true
