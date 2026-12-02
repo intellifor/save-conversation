@@ -35,7 +35,7 @@ save-conversation/
    - **Universal Context-Staged Fallback (`context-staged`)**: On IDE or web harnesses that do not expose local transcripts on disk (such as Cursor, Windsurf, or Cline), visible turns can be passed via `--messages-file` through the exact same deterministic filtering, scrubbing, semantic review, and byte-level verification pipeline, honestly labeled as `context-staged` (`PARTIAL`).
    - **Optional Real-Time Capture Hooks**: Repositories with strict sandbox isolation can optionally wire `scripts/hooks/conversation_capture.py`.
 2. **Zero Target Repository Configuration Pollution**
-   - Uses `<repo>/.save-conversation/` as the default private staging directory and automatically writes `*` to `.save-conversation/.gitignore` (the same self-ignoring cache pattern used by `pytest` and `ruff`), leaving `git status` and `git add .` completely untouched without editing the target project's root `.gitignore`.
+   - Uses `<repo>/.save-conversation/` as the default private staging directory and automatically writes `*` to `.save-conversation/.gitignore` (the same self-ignoring cache pattern used by `pytest` and `ruff`), leaving `git status` and `git add .` completely untouched without editing the target project's root `.gitignore`. The only file ever added at the repository root is the optional `.save-conversation.json`, written when you answer the first-use output directory question.
 3. **Two-Layer Sanitization & Byte-Exact Read-Only Verification**
    - Layer 1 deterministically scrubs secret assignments, Bearer tokens, private key blocks, and local home paths; Layer 2 binds a model-authored JSON review manifest of zero-based character spans `[start, end)` to the SHA256 digest of the prepared payload without copying message text.
    - `--verify` recomputes expected output bytes across all split volumes and runs `git diff --no-index --check` without mutating files or the Git index.
@@ -90,7 +90,9 @@ git subtree pull --prefix .agents/skills/save-conversation https://github.com/in
 
 ## Optional Repository Configuration (`.save-conversation.json`)
 
-By default, records are written to `docs/notes/conversations/`. To customize behavior for a specific repository, place a non-symlink `.save-conversation.json` file at the repository root:
+By default, records are written to `docs/notes/conversations/`. The first time the skill runs in a repository that has neither an `output_dir` setting nor an existing `docs/notes/conversations/` directory, the agent asks once whether to keep that default or use a custom directory, and saves the answer as `output_dir` in `.save-conversation.json` so the question is not repeated. This file is the only item the skill adds at the repository root; commit it to share the choice with your team, or ignore it to keep the choice local. Skill installation itself runs no code (`npx skills add`, symlinks, and `git subtree` have no install hook), so the question is asked on first use rather than at install time.
+
+To set or change the configuration by hand, place a non-symlink `.save-conversation.json` file at the repository root:
 
 ```json
 {

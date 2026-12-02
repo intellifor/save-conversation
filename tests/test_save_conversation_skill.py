@@ -12,6 +12,21 @@ import unittest
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 
 
+def _repository_files() -> list[Path]:
+    """Tracked and untracked-but-not-ignored files; ignored local artifacts are not repository content."""
+
+    try:
+        listing = subprocess.run(
+            ["git", "-C", str(SKILL_ROOT), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            capture_output=True,
+            check=True,
+        ).stdout.decode("utf-8")
+        candidates = [SKILL_ROOT / name for name in listing.split("\0") if name]
+    except (OSError, subprocess.CalledProcessError):
+        candidates = [p for p in SKILL_ROOT.rglob("*") if ".git" not in p.parts]
+    return sorted(p for p in candidates if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc")
+
+
 class SaveConversationSkillStandardTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -26,8 +41,8 @@ class SaveConversationSkillStandardTests(unittest.TestCase):
     def test_conforms_to_agentskills_single_skill_repository_standard(self) -> None:
         all_skill_mds = [
             p.relative_to(SKILL_ROOT).as_posix()
-            for p in SKILL_ROOT.rglob("SKILL.md")
-            if ".git" not in p.parts
+            for p in _repository_files()
+            if p.name == "SKILL.md"
         ]
         self.assertEqual(all_skill_mds, ["SKILL.md"])
 
@@ -47,9 +62,7 @@ class SaveConversationSkillStandardTests(unittest.TestCase):
 
     def test_repository_contains_english_only_text(self) -> None:
         cjk_re = re.compile(r"[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]")
-        for path in sorted(SKILL_ROOT.rglob("*")):
-            if not path.is_file() or ".git" in path.parts or "__pycache__" in path.parts or path.suffix == ".pyc":
-                continue
+        for path in _repository_files():
             content = path.read_text(encoding="utf-8")
             self.assertIsNone(cjk_re.search(content), f"Found non-English CJK character in {path}")
 
@@ -183,6 +196,27 @@ class SaveConversationSkillStandardTests(unittest.TestCase):
         self.assertIn("NON-AUTHORITATIVE", self.dialogue_template)
         self.assertIn("Summary Note", self.dialogue_template)
         self.assertIn("Dialogue Record", self.summary_template)
+
+    def test_first_use_asks_for_output_directory_and_persists_choice(self) -> None:
+        self.assertIn("First-use output directory choice", self.skill)
+        step = next(line for line in self.skill.splitlines() if "First-use output directory choice" in line)
+        for phrase in (
+            "ask the user once",
+            "`output_dir` in `.save-conversation.json`",
+            "also when the user keeps the default",
+            "merging into an existing file",
+            "non-interactive",
+        ):
+            self.assertIn(phrase, step)
+        sys.path.insert(0, str(SKILL_ROOT / "scripts"))
+        try:
+            import export_dialogue
+        finally:
+            sys.path.pop(0)
+        self.assertIn(f"`{export_dialogue.DEFAULT_NOTES_DIR.as_posix()}`", step)
+        for prefix in export_dialogue._FORBIDDEN_OUTPUT_PREFIXES:
+            self.assertIn(f"`{prefix}`", step)
+        self.assertIn("asks once", self.readme)
 
     def test_semantic_review_and_read_only_verify_are_enforced(self) -> None:
         self.assertIn("semantic sanitization review", self.skill)
