@@ -94,7 +94,7 @@ _PLATFORM_WRAPPER_RE = re.compile(
     r"(?s)^\s*(?:"
     r"<(?:environment_context|recommended_plugins|permissions instructions|apps_instructions|user_instructions|"
     r"local-command-caveat|local-command-stdout|command-name|command-message|system-reminder)>.*?</[^>]+>"
-    r"|#\s*AGENTS\.md instructions for\b.*"
+    r"|#\s*AGENTS\.md instructions\b.*"
     r")\s*$"
 )
 
@@ -393,6 +393,20 @@ _CODEX_IGNORED_OUTER = {
 }
 
 
+_CODEX_FINAL_PHASES = {"final", "final_answer"}
+_CODEX_COMMENTARY_PHASES = {None, "", "commentary"}
+
+
+def _codex_assistant_kind(phase: Any) -> str | None:
+    """Map an allowlisted Codex assistant phase to a message kind; None means unknown (fail closed)."""
+
+    if isinstance(phase, str) and phase in _CODEX_FINAL_PHASES:
+        return "final"
+    if phase is None or (isinstance(phase, str) and phase in _CODEX_COMMENTARY_PHASES):
+        return "commentary"
+    return None
+
+
 def _iter_codex_rollout_events(journal: Path) -> list[tuple[int, dict[str, Any] | None, str | None]]:
     """Parse native Codex ~/.codex/sessions/**/*.jsonl logs via a strict allowlist."""
 
@@ -440,13 +454,13 @@ def _iter_codex_rollout_events(journal: Path) -> list[tuple[int, dict[str, Any] 
                     ))
                     continue
                 if ptype == "message" and role == "assistant":
-                    phase = payload.get("phase", payload.get("channel"))
-                    if phase not in {None, "", "commentary", "final"}:
+                    kind = _codex_assistant_kind(payload.get("phase", payload.get("channel")))
+                    if kind is None:
+                        records.append((line_number, None, f"Line {line_number} uses an unknown schema."))
                         continue
                     text = _extract_codex_text(payload.get("content"), {"output_text", "text"}).strip()
                     if not text:
                         continue
-                    kind = "final" if phase == "final" else "commentary"
                     sig = (kind, text)
                     if sig == last_assistant_sig:
                         continue
@@ -469,14 +483,14 @@ def _iter_codex_rollout_events(journal: Path) -> list[tuple[int, dict[str, Any] 
             if outer_type == "event_msg":
                 recognized = True
                 if payload.get("type") == "agent_message":
-                    phase = payload.get("phase", payload.get("channel"))
-                    if phase not in {None, "", "commentary", "final"}:
+                    kind = _codex_assistant_kind(payload.get("phase", payload.get("channel")))
+                    if kind is None:
+                        records.append((line_number, None, f"Line {line_number} uses an unknown schema."))
                         continue
                     val = payload.get("message")
                     text = val.strip() if isinstance(val, str) else ""
                     if not text:
                         continue
-                    kind = "final" if phase == "final" else "commentary"
                     sig = (kind, text)
                     if sig == last_assistant_sig:
                         continue

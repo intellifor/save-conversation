@@ -32,7 +32,8 @@ _SAVE_TRIGGER_RE = re.compile(
     re.MULTILINE | re.IGNORECASE,
 )
 _VISIBLE_TEXT_TYPES = {"output_text", "text"}
-_VISIBLE_PHASES = {None, "", "commentary", "final"}
+_FINAL_PHASES = {"final", "final_answer"}
+_VISIBLE_PHASES = {None, "", "commentary"} | _FINAL_PHASES
 
 
 def _git_root(path: Path) -> Optional[Path]:
@@ -108,13 +109,13 @@ def _assistant_from_record(record: Mapping[str, Any], line_number: int) -> tuple
         if phase not in _VISIBLE_PHASES:
             return True, []
         text = _text_from_content(payload.get("content"))
-        kind = "final" if phase == "final" else "commentary"
+        kind = "final" if phase in _FINAL_PHASES else "commentary"
     elif outer_type == "event_msg" and payload_type == "agent_message":
         if phase not in _VISIBLE_PHASES:
             return True, []
         value = payload.get("message")
         text = value if isinstance(value, str) else ""
-        kind = "final" if phase == "final" else "commentary"
+        kind = "final" if phase in _FINAL_PHASES else "commentary"
     else:
         return True, []
 

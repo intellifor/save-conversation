@@ -130,6 +130,47 @@ class PrepareDialogueTests(unittest.TestCase):
         for secret in ("DEV_SECRET", "CWD_META", "HIDDEN_REASONING"):
             self.assertNotIn(secret, dumped)
 
+    def test_codex_final_answer_phase_and_instruction_wrapper_are_handled(self) -> None:
+        rollout = Path(self.temporary_directory.name) / "rollout-final-answer.jsonl"
+        wrapper = (
+            "# AGENTS.md instructions\n\n<INSTRUCTIONS>\nGLOBAL_RULES_SECRET\n</INSTRUCTIONS>"
+            "<environment_context>\nCWD_META\n</environment_context>"
+        )
+        events = [
+            {"type": "session_meta", "payload": {"id": "sess_cx_2", "cwd": str(self.root.resolve())}},
+            {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": wrapper}]}},
+            {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Which storage should we use?"}]}},
+            {"type": "response_item", "payload": {"type": "message", "role": "assistant", "phase": "final_answer", "content": [{"type": "output_text", "text": "Use the embedded database."}]}},
+        ]
+        rollout.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+        result = prepare_dialogue.prepare(rollout, self.root, tool="codex", fmt="codex")
+        self.assertEqual(result["completeness"], "COMPLETE")
+        self.assertEqual(
+            [(m["role"], m["kind"], m["content"]) for m in result["messages"]],
+            [
+                ("user", "prompt", "Which storage should we use?"),
+                ("assistant", "final", "Use the embedded database."),
+            ],
+        )
+        dumped = json.dumps(result)
+        for secret in ("GLOBAL_RULES_SECRET", "CWD_META"):
+            self.assertNotIn(secret, dumped)
+
+    def test_codex_unknown_assistant_phase_fails_closed_as_partial(self) -> None:
+        rollout = Path(self.temporary_directory.name) / "rollout-unknown-phase.jsonl"
+        events = [
+            {"type": "session_meta", "payload": {"id": "sess_cx_3", "cwd": str(self.root.resolve())}},
+            {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Which storage should we use?"}]}},
+            {"type": "response_item", "payload": {"type": "message", "role": "assistant", "phase": "future_phase", "content": [{"type": "output_text", "text": "UNKNOWN_PHASE_TEXT"}]}},
+            {"type": "event_msg", "payload": {"type": "agent_message", "phase": "future_phase", "message": "UNKNOWN_PHASE_TEXT"}},
+        ]
+        rollout.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+        result = prepare_dialogue.prepare(rollout, self.root, tool="codex", fmt="codex")
+        self.assertEqual(result["completeness"], "PARTIAL")
+        self.assertEqual(len(result["warnings"]), 2)
+        self.assertEqual([m["role"] for m in result["messages"]], ["user"])
+        self.assertNotIn("UNKNOWN_PHASE_TEXT", json.dumps(result))
+
     def test_generic_harness_messages_file_marks_context_staged_and_creates_self_ignoring_dir(self) -> None:
         raw_file = self.root / ".save-conversation/raw/turns.json"
         raw_file.parent.mkdir(parents=True)

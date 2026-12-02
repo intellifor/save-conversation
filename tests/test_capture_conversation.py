@@ -69,6 +69,14 @@ class CaptureConversationTests(unittest.TestCase):
         self.assertNotIn("Hidden reasoning", text)
         self.assertNotIn("shell", text)
 
+    def test_final_answer_phase_is_captured_as_final(self) -> None:
+        record = {"type": "response_item", "payload": {"type": "message", "role": "assistant", "phase": "final_answer", "id": "fa1", "content": [{"type": "output_text", "text": "Newer final answer"}]}}
+        self.transcript.write_text(json.dumps(record) + "\n", encoding="utf-8")
+        journal = capture.capture_event(self.event("PreCompact"), self.root)
+        assert journal is not None
+        messages = [e for e in self.read_events(journal) if e.get("event") == "message"]
+        self.assertEqual([(m["kind"], m["content"]) for m in messages], [("final", "Newer final answer")])
+
     def test_stop_deduplicates_transcript_final_and_fallback(self) -> None:
         journal = capture.capture_event(self.event("Stop", last_assistant_message="Final answer"), self.root)
         assert journal is not None
