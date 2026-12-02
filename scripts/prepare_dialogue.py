@@ -75,19 +75,45 @@ CONTEXT_STAGED_WARNING = (
     "visible turns were staged from the active session context and deterministically filtered and sanitized."
 )
 
-_SECRET_ASSIGNMENT_RE = re.compile(
-    r"(?i)\b(api[_-]?key|access[_-]?token|refresh[_-]?token|secret|password|passwd|cookie|authorization)"
-    r"(\s*[:=]\s*)([^\s,;]+)"
+# CJK and fullwidth punctuation that ends a home path. CJK prose has no
+# spaces, so without these stops a match would swallow the rest of the sentence.
+_CJK_PUNCTUATION = (
+    r"\u3001\u3002\u300a\u300b\u300c\u300d\u300e\u300f\u3010\u3011"
+    r"\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f\u2018\u2019\u201c\u201d"
 )
-_BEARER_RE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
+# A credential value stops only at sentence punctuation and closing quotes or brackets.
+# Opening quotes and brackets are not stops, so a wrapped value such as a quoted password
+# is still redacted instead of failing to match.
+_CJK_VALUE_STOPS = (
+    r"\u3001\u3002\uff0c\uff1b\uff01\uff1f"
+    r"\u300d\u300f\u3011\u300b\uff09\u201d\u2019"
+)
+# Keywords are matched in ASCII (guarded by an ASCII-only lookbehind, because `\b` fails when
+# a keyword directly follows a CJK character) or in Chinese, Japanese, and Korean:
+# mima (simplified/traditional), kouling, miyao (simplified/traditional), lingpai;
+# pasuwado, anshou-bangou, tokun; bimilbeonho, amho, tokeun.
+_SECRET_ASSIGNMENT_RE = re.compile(
+    r"(?i)((?<![A-Za-z0-9_])(?:api[_-]?key|access[_-]?token|refresh[_-]?token|secret|password|passwd|cookie|authorization)"
+    r"|\u5bc6\u7801|\u5bc6\u78bc|\u53e3\u4ee4|\u5bc6\u94a5|\u5bc6\u9470|\u4ee4\u724c"
+    r"|\u30d1\u30b9\u30ef\u30fc\u30c9|\u6697\u8a3c\u756a\u53f7|\u30c8\u30fc\u30af\u30f3"
+    r"|\ube44\ubc00\ubc88\ud638|\uc554\ud638|\ud1a0\ud070)"
+    r"(\s*[:=\uff1a\uff1d]\s*)([^\s,;" + _CJK_VALUE_STOPS + r"]+)"
+)
+_BEARER_RE = re.compile(r"(?i)(?<![A-Za-z0-9_])Bearer\s+[A-Za-z0-9._~+/=-]+")
 _PRIVATE_KEY_RE = re.compile(
     r"-----BEGIN [^-\n]*PRIVATE KEY-----.*?-----END [^-\n]*PRIVATE KEY-----",
     re.DOTALL,
 )
 # A space stays inside the path only while a later "/" follows on the same line through
 # path-like characters (for example "Google Drive File Stream/x"). Trailing prose with no
-# further "/" is left alone; when in doubt this errs toward over-redaction.
-_HOME_PATH_RE = re.compile(r"/(?:Users|home)/[^/\s]+/(?:[A-Za-z0-9._~+/-]| (?=[A-Za-z0-9._~+ -]*/))+")
+# further "/" is left alone; when in doubt this errs toward over-redaction. Non-ASCII path
+# characters (for example CJK directory names) count as path characters, except whitespace
+# and CJK punctuation.
+_NON_ASCII_PATH_CHAR = r"[^\x00-\x7f\s" + _CJK_PUNCTUATION + r"]"
+_HOME_PATH_RE = re.compile(
+    r"/(?:Users|home)/[^/\s]+/(?:[A-Za-z0-9._~+/-]|" + _NON_ASCII_PATH_CHAR
+    + r"| (?=(?:[A-Za-z0-9._~+ -]|" + _NON_ASCII_PATH_CHAR + r")*/))+"
+)
 _CONTROL_LINE_RES = (
     re.compile(r"(?i)^\s*(?:continue|go on|proceed|next|next step)\s*[.!]*\s*$"),
     re.compile(r"(?i)^\s*(?:git\s+(?:commit|push|status|diff)|commit|push)\s*[.!]*\s*$"),

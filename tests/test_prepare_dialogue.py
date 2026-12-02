@@ -91,6 +91,61 @@ class PrepareDialogueTests(unittest.TestCase):
         )
         self.assertNotIn("alice", result["messages"][0]["content"])
 
+    def test_cjk_text_does_not_hide_credentials_or_home_paths(self) -> None:
+        # Escapes keep this file ASCII-only. Chinese "my", fullwidth comma, and sentence tails:
+        zh_my = "\u6211\u7684"
+        comma = "\uff0c"
+        tail = "\u540e\u9762\u8fd9\u53e5\u4fdd\u7559"
+        lines = [
+            # ASCII keyword glued to a preceding CJK character (\b used to fail here).
+            f"{zh_my}password=GLUED1{comma}{tail}",
+            # Fullwidth colon separator.
+            "api_key\uff1aFULLWIDTH2 ok",
+            # Chinese, Japanese, and Korean keywords.
+            "\u5bc6\u7801=ZHSECRET3\u3002",
+            "\u30d1\u30b9\u30ef\u30fc\u30c9: JASECRET4 \u3067\u3059",
+            "\ube44\ubc00\ubc88\ud638=KOSECRET5 \uc785\ub2c8\ub2e4",
+            # A credential value made of Hangul is still redacted in full.
+            "secret=\ucf54\ub9ac\uc548\uac12 tail",
+            f"{zh_my}Bearer GLUEDBEARER6{comma}{tail}",
+            # Values wrapped in CJK or fullwidth quotes and brackets.
+            "password=\u201cWRAPPED7\u201d",
+            "\u5bc6\u7801\uff1a\u300cWRAPPED8\u300d",
+            "api_key=\uff08WRAPPED9\uff09",
+            # Home paths whose first or a later segment is CJK.
+            f"/Users/alice/\u6587\u6863/\u62a5\u544a.md{comma}{tail}",
+            f"/Users/alice/Developer/\u9879\u76ee/main.py{comma}{tail}",
+            "/home/alice/\ubb38\uc11c/\ubcf4\uace0\uc11c.hwp \uc774\uace0",
+        ]
+        self.write(self.message("1", "user", "prompt", "\n".join(lines)))
+        result = prepare_dialogue.prepare(self.journal, self.root, fmt="hook-journal")
+        text = result["messages"][0]["content"]
+        for leaked in (
+            "GLUED1", "FULLWIDTH2", "ZHSECRET3", "JASECRET4", "KOSECRET5", "\ucf54\ub9ac\uc548\uac12",
+            "GLUEDBEARER6", "WRAPPED7", "WRAPPED8", "WRAPPED9", "alice", "\u62a5\u544a", "\u9879\u76ee", "\ubcf4\uace0\uc11c",
+        ):
+            self.assertNotIn(leaked, text)
+        out = text.split("\n")
+        # CJK punctuation ends the value or path, so the rest of the sentence survives.
+        self.assertEqual(out[0], f"{zh_my}password=[REDACTED: credential]{comma}{tail}")
+        self.assertEqual(out[1], "api_key\uff1a[REDACTED: credential] ok")
+        self.assertEqual(out[2], "\u5bc6\u7801=[REDACTED: credential]\u3002")
+        self.assertEqual(out[3], "\u30d1\u30b9\u30ef\u30fc\u30c9: [REDACTED: credential] \u3067\u3059")
+        self.assertEqual(out[4], "\ube44\ubc00\ubc88\ud638=[REDACTED: credential] \uc785\ub2c8\ub2e4")
+        self.assertEqual(out[10], f"[REDACTED: local-path]{comma}{tail}")
+        self.assertEqual(out[11], f"[REDACTED: local-path]{comma}{tail}")
+        self.assertEqual(out[12], "[REDACTED: local-path] \uc774\uace0")
+        self.assertGreaterEqual(result["redaction_count"], 13)
+
+    def test_cjk_home_path_followed_by_unpunctuated_prose_is_over_redacted(self) -> None:
+        # Known limit: CJK prose glued to a path with no space or punctuation is swallowed.
+        # Over-redaction is the safe side; semantic review (Layer 2) can restore nothing, but
+        # nothing private leaks.
+        content = "/Users/alice/\u6587\u6863/a.md\u548c\u90a3\u4e2a"
+        self.write(self.message("1", "user", "prompt", content))
+        result = prepare_dialogue.prepare(self.journal, self.root, fmt="hook-journal")
+        self.assertEqual(result["messages"][0]["content"], "[REDACTED: local-path]")
+
     def test_claude_metadata_records_are_ignored_and_unknown_types_are_named(self) -> None:
         claude_jsonl = Path(self.temporary_directory.name) / "claude-metadata.jsonl"
         events = [
