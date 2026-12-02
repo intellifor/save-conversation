@@ -42,9 +42,36 @@ save-conversation/
 
 ---
 
+## Where Records Are Saved
+
+By default, records are written to `docs/notes/conversations/` inside the repository you are working in:
+
+```text
+<your-repo>/
+├── .save-conversation.json              # Optional; stores your output directory choice
+└── docs/notes/conversations/            # Default output directory
+    ├── README.md                        # Created on first save
+    ├── YYYY-MM-DD-<topic>.md            # Curated summary note
+    └── YYYY-MM-DD-<topic>-dialogue.md   # Dialogue record
+```
+
+You can choose a different directory the first time you use the skill in a repository: the agent asks once whether to keep the default or use a custom repository-relative directory, then remembers the answer. See [Optional Repository Configuration](#optional-repository-configuration-save-conversationjson) to change it later.
+
+---
+
 ## Installation & Cross-Project Reuse
 
-Because the repository follows the single-skill root `SKILL.md` standard, no custom installer script is needed. You can freely combine **Mode A (Machine-Global)** and **Mode B (Repository-Pinned)**:
+Because the repository follows the single-skill root `SKILL.md` standard, no custom installer script is needed. The quickest route is to let your agent install it; you can also freely combine **Mode A (Machine-Global)** and **Mode B (Repository-Pinned)**:
+
+### Quick Install: Ask Your Agent
+
+Send the repository URL to your coding agent and ask it to install the skill:
+
+```text
+Install this skill for me: https://github.com/intellifor/save-conversation
+```
+
+The agent reads this README and installs the skill using Mode A or Mode B below. Say "globally" or "into this repository" if you have a preference, and review the commands it proposes before approving them.
 
 ### Mode A: Global Installation (Maintain Once, Use Everywhere)
 
@@ -90,7 +117,7 @@ git subtree pull --prefix .agents/skills/save-conversation https://github.com/in
 
 ## Optional Repository Configuration (`.save-conversation.json`)
 
-By default, records are written to `docs/notes/conversations/`. The first time the skill runs in a repository that has neither an `output_dir` setting nor an existing `docs/notes/conversations/` directory, the agent asks once whether to keep that default or use a custom directory, and saves the answer as `output_dir` in `.save-conversation.json` so the question is not repeated. This file is the only item the skill adds at the repository root; commit it to share the choice with your team, or ignore it to keep the choice local. Skill installation itself runs no code (`npx skills add`, symlinks, and `git subtree` have no install hook), so the question is asked on first use rather than at install time.
+The first time the skill runs in a repository that has neither an `output_dir` setting nor an existing `docs/notes/conversations/` directory, the agent asks whether to keep that default or use a custom directory, and saves the answer as `output_dir` in `.save-conversation.json` so the question is not repeated. This file is the only item the skill adds at the repository root; commit it to share the choice with your team, or ignore it to keep the choice local. Skill installation itself runs no code (`npx skills add`, symlinks, and `git subtree` have no install hook), so the question is asked on first use rather than at install time.
 
 To set or change the configuration by hand, place a non-symlink `.save-conversation.json` file at the repository root:
 
