@@ -11,6 +11,9 @@ import unittest
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 
+# Root-level translations of README.md, exempt from the English-only check by exact name.
+TRANSLATED_READMES = frozenset({"README.zh-CN.md", "README.ja.md", "README.ko.md"})
+
 
 def _repository_files() -> list[Path]:
     """Tracked and untracked-but-not-ignored files; ignored local artifacts are not repository content."""
@@ -65,6 +68,8 @@ class SaveConversationSkillStandardTests(unittest.TestCase):
         for path in _repository_files():
             if path.suffix == ".png":
                 continue  # Binary images carry no text to scan.
+            if path.relative_to(SKILL_ROOT).as_posix() in TRANSLATED_READMES:
+                continue  # The only files allowed to contain non-English text.
             content = path.read_text(encoding="utf-8")
             self.assertIsNone(cjk_re.search(content), f"Found non-English CJK character in {path}")
 
