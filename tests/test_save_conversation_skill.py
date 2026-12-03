@@ -63,6 +63,8 @@ class SaveConversationSkillStandardTests(unittest.TestCase):
     def test_repository_contains_english_only_text(self) -> None:
         cjk_re = re.compile(r"[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]")
         for path in _repository_files():
+            if path.suffix == ".png":
+                continue  # Binary images carry no text to scan.
             content = path.read_text(encoding="utf-8")
             self.assertIsNone(cjk_re.search(content), f"Found non-English CJK character in {path}")
 

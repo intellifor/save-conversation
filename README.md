@@ -1,5 +1,18 @@
 # Save Conversation SKILL
 
+> Your agent session, saved to the repo. Verbatim transcript, secrets scrubbed, decisions written down.
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-6e5aff?style=flat-square)](LICENSE)
+[![Agent Skills](https://img.shields.io/badge/Agent_Skills-compatible-16d3b4?style=flat-square)](https://agentskills.io)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776ab?style=flat-square)](#development--testing)
+[![Dependencies: stdlib only](https://img.shields.io/badge/dependencies-stdlib_only-0a0a0c?style=flat-square)](#development--testing)
+[![Claude Code](https://img.shields.io/badge/Claude_Code-native-d97757?style=flat-square)](#key-capabilities)
+[![Codex](https://img.shields.io/badge/Codex-native-0a0a0c?style=flat-square)](#key-capabilities)
+[![Antigravity](https://img.shields.io/badge/Antigravity-native-4285f4?style=flat-square)](#key-capabilities)
+[![Follow @intellifor on X](https://img.shields.io/badge/follow-%40intellifor-0a0a0c?style=flat-square&logo=x)](https://x.com/intellifor)
+
+<img src=".github/social-preview.png" alt="Example of the two Markdown files produced by save-conversation: a script-exported dialogue record with redacted secrets, and a summary note of decisions." width="100%" />
+
 Save Conversation SKILL captures, sanitizes, and distills visible AI coding agent sessions into two mutually linked, non-authoritative Markdown artifacts: a verbatim, deterministically formatted dialogue record and a curated summary note of confirmed decisions, candidate options, and open follow-ups—keeping exploratory chat history cleanly separated from authoritative project documentation.
 
 It deterministically exports visible agent conversation records vetted through two-layer sanitization—combining automated credential, key, and path scrubbing with model-driven semantic span review—without asking the model to retype message bodies. With zero pre-installed private hooks required, it installs directly onto any standard harness agent (including Claude Code, Codex, Cursor, Windsurf, Cline, Gemini CLI, OpenCode, Antigravity, and more) and works out of the box.
