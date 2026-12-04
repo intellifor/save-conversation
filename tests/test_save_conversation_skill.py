@@ -13,6 +13,8 @@ SKILL_ROOT = Path(__file__).resolve().parents[1]
 
 # Root-level translations of README.md, exempt from the English-only check by exact name.
 TRANSLATED_READMES = frozenset({"README.zh-CN.md", "README.ja.md", "README.ko.md"})
+# Private Forgejo-only directories exempt from the English-only check (stripped before GitHub sync).
+PRIVATE_NON_ENGLISH_DIRS = frozenset({".marketing"})
 
 
 def _repository_files() -> list[Path]:
@@ -68,8 +70,11 @@ class SaveConversationSkillStandardTests(unittest.TestCase):
         for path in _repository_files():
             if path.suffix == ".png":
                 continue  # Binary images carry no text to scan.
-            if path.relative_to(SKILL_ROOT).as_posix() in TRANSLATED_READMES:
-                continue  # The only files allowed to contain non-English text.
+            rel_path = path.relative_to(SKILL_ROOT)
+            if rel_path.as_posix() in TRANSLATED_READMES:
+                continue  # Translated READMEs are allowed to contain non-English text.
+            if rel_path.parts and rel_path.parts[0] in PRIVATE_NON_ENGLISH_DIRS:
+                continue  # Private marketing drafts may contain non-English copy or media.
             content = path.read_text(encoding="utf-8")
             self.assertIsNone(cjk_re.search(content), f"Found non-English CJK character in {path}")
 
