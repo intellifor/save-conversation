@@ -5,6 +5,7 @@
 > Your agent session, saved to the repo. Verbatim transcript, secrets scrubbed, decisions written down.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-6e5aff?style=flat-square)](LICENSE)
+[![Live Example](https://img.shields.io/badge/live_example-inspect_output-f59e0b?style=flat-square)](#live-exported-example)
 [![Agent Skills](https://img.shields.io/badge/Agent_Skills-compatible-16d3b4?style=flat-square)](https://agentskills.io)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776ab?style=flat-square)](#development--testing)
 [![Dependencies: stdlib only](https://img.shields.io/badge/dependencies-stdlib_only-0a0a0c?style=flat-square)](#development--testing)
@@ -15,11 +16,50 @@
 
 <img src=".github/social-preview.png" alt="Example of the two Markdown files produced by save-conversation: a script-exported dialogue record with redacted secrets, and a summary note of decisions." width="100%" />
 
+<p align="center">
+  <a href="docs/notes/conversations/2026-12-03-layer1-zero-config-redaction.md"><img src="https://img.shields.io/badge/View_Live_Summary_Note-16d3b4?style=for-the-badge" alt="View Live Summary Note" /></a>
+  &nbsp;&nbsp;
+  <a href="docs/notes/conversations/2026-12-03-layer1-zero-config-redaction-dialogue.md"><img src="https://img.shields.io/badge/View_Scrubbed_Dialogue_Record-6e5aff?style=for-the-badge" alt="View Scrubbed Dialogue Record" /></a>
+</p>
+
 Save Conversation SKILL captures, sanitizes, and distills visible AI coding agent sessions into two mutually linked, non-authoritative Markdown artifacts: a verbatim, deterministically formatted dialogue record and a curated summary note of confirmed decisions, candidate options, and open follow-ups—keeping exploratory chat history cleanly separated from authoritative project documentation.
 
 It deterministically exports visible agent conversation records vetted through two-layer sanitization—combining automated credential, key, and path scrubbing with model-driven semantic span review—without asking the model to retype message bodies. With zero pre-installed private hooks required, it installs directly onto any standard harness agent (including Claude Code, Codex, Cursor, Windsurf, Cline, Gemini CLI, OpenCode, Antigravity, and more) and works out of the box.
 
 A standalone, standard-compliant skill repository built to the open [Agent Skills (agentskills.io)](https://agentskills.io) specification.
+
+---
+
+## Live Exported Example
+
+This repository dogfoods `save-conversation` on its own architectural discussions under [`docs/notes/conversations/`](docs/notes/conversations/), verified byte-for-byte with `export_dialogue.py --verify`:
+
+| Generated Artifact | Role | What It Demonstrates |
+| :--- | :--- | :--- |
+| **[2026-12-03-layer1-zero-config-redaction.md](docs/notes/conversations/2026-12-03-layer1-zero-config-redaction.md)** | Curated Summary Note | `NON-AUTHORITATIVE` banner, confirmed architectural decisions, candidate trade-offs, deferred options, and follow-up checklist |
+| **[2026-12-03-layer1-zero-config-redaction-dialogue.md](docs/notes/conversations/2026-12-03-layer1-zero-config-redaction-dialogue.md)** | Verbatim Scrubbed Dialogue | Native `claude-code` capture (`COMPLETE`), `[REDACTED: local-path]` & `[REDACTED: credential]` scrubbing, control-line filtering, and `Commentary` vs `Final` turns |
+
+Excerpt from the exported dialogue record ([open full file](docs/notes/conversations/2026-12-03-layer1-zero-config-redaction-dialogue.md)):
+
+```markdown
+# Layer 1 Zero-Config Redaction Decision: Visible Dialogue Record
+
+- Status: NON-AUTHORITATIVE
+- Completeness: COMPLETE
+- Tool: claude-code
+- Date: 2026-12-03
+- Summary Note: [2026-12-03-layer1-zero-config-redaction](2026-12-03-layer1-zero-config-redaction.md)
+- Deterministic Filtering: embedded-control-lines: 1
+- Redactions: 3
+- Semantic Review: none
+
+### User
+
+... evaluate a design question: should we add a custom regex config flag to Layer 1
+(for example loading org rules from [REDACTED: local-path] to catch internal ticket IDs
+like ENG-4821 alongside secrets such as api_key=[REDACTED: credential], or keep Layer 1
+strictly zero-config and handle context-dependent identifiers in Layer 2 ...
+```
 
 ---
 

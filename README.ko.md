@@ -5,6 +5,7 @@
 > 에이전트 세션을 저장소에 저장하세요. 대화는 원문 그대로 남기고, 비밀 정보는 지우고, 결정 사항은 기록합니다.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-6e5aff?style=flat-square)](LICENSE)
+[![Live Example](https://img.shields.io/badge/live_example-inspect_output-f59e0b?style=flat-square)](#실제-내보내기-예시)
 [![Agent Skills](https://img.shields.io/badge/Agent_Skills-compatible-16d3b4?style=flat-square)](https://agentskills.io)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776ab?style=flat-square)](#개발-및-테스트)
 [![Dependencies: stdlib only](https://img.shields.io/badge/dependencies-stdlib_only-0a0a0c?style=flat-square)](#개발-및-테스트)
@@ -15,6 +16,12 @@
 
 <img src=".github/social-preview.png" alt="save-conversation이 생성하는 두 개의 Markdown 파일 예시: 비밀 정보가 가려진 채 스크립트로 내보낸 대화 기록과 결정 사항을 정리한 요약 노트." width="100%" />
 
+<p align="center">
+  <a href="docs/notes/conversations/2026-12-03-layer1-zero-config-redaction.md"><img src="https://img.shields.io/badge/%EC%8B%A4%EC%A0%9C_%EC%98%88%EC%8B%9C_%EB%B3%B4%EA%B8%B0_--_%EC%9A%94%EC%95%BD_%EB%85%B8%ED%8A%B8-16d3b4?style=for-the-badge" alt="실제 예시 보기: 요약 노트" /></a>
+  &nbsp;&nbsp;
+  <a href="docs/notes/conversations/2026-12-03-layer1-zero-config-redaction-dialogue.md"><img src="https://img.shields.io/badge/%EC%8B%A4%EC%A0%9C_%EC%98%88%EC%8B%9C_%EB%B3%B4%EA%B8%B0_--_%EB%8C%80%ED%99%94_%EA%B8%B0%EB%A1%9D-6e5aff?style=for-the-badge" alt="실제 예시 보기: 대화 기록" /></a>
+</p>
+
 Save Conversation SKILL은 AI 코딩 에이전트 세션에서 화면에 보이는 내용을 수집하고, 민감 정보를 제거하고, 핵심을 정리해 서로 연결된 두 개의 Markdown 파일을 만듭니다. 두 파일 모두 공식 문서가 아닌 참고 자료입니다. 하나는 원문 그대로 결정적인 형식으로 내보낸 대화 기록이고, 다른 하나는 확정된 결정, 후보 방안, 남은 후속 작업을 정리한 요약 노트입니다. 덕분에 탐색 과정의 대화 기록을 공식 프로젝트 문서와 분명하게 분리해 둘 수 있습니다.
 
 대화 기록은 스크립트가 결정적으로 내보내며 2단계 민감 정보 제거를 거칩니다. 먼저 자격 증명, 키, 로컬 경로를 자동으로 지우고, 이어서 모델이 의미 관점에서 해당 구간을 검토합니다. 이 과정에서 모델이 메시지 본문을 다시 입력하는 일은 없습니다. 미리 설치해 둔 전용 훅이 없어도 되며, 표준 에이전트 실행 환경(Claude Code, Codex, Cursor, Windsurf, Cline, Gemini CLI, OpenCode, Antigravity 등)에 바로 설치해 곧바로 사용할 수 있습니다.
@@ -22,6 +29,39 @@ Save Conversation SKILL은 AI 코딩 에이전트 세션에서 화면에 보이�
 공개 [Agent Skills (agentskills.io)](https://agentskills.io) 사양을 따르는 독립형 스킬 저장소입니다.
 
 > 이 문서는 [영어 README](README.md)를 번역한 것입니다. 내용이 다를 경우 영어판을 기준으로 합니다.
+
+---
+
+## 실제 내보내기 예시
+
+이 저장소는 자체 아키텍처 논의에 `save-conversation`을 직접 적용해 [`docs/notes/conversations/`](docs/notes/conversations/)에 저장했으며, `export_dialogue.py --verify`로 바이트 단위 검증을 마쳤습니다.
+
+| 생성된 실제 파일 | 역할 | 확인할 수 있는 내용 |
+| :--- | :--- | :--- |
+| **[2026-12-03-layer1-zero-config-redaction.md](docs/notes/conversations/2026-12-03-layer1-zero-config-redaction.md)** | 정리된 요약 노트 | `NON-AUTHORITATIVE` 표시, 확정된 아키텍처 결정, 후보 방안 비교, 보류된 방안, 후속 작업 체크리스트 |
+| **[2026-12-03-layer1-zero-config-redaction-dialogue.md](docs/notes/conversations/2026-12-03-layer1-zero-config-redaction-dialogue.md)** | 민감 정보가 제거된 대화 기록 | `claude-code` 네이티브 추출(`COMPLETE`), `[REDACTED: local-path]` 및 `[REDACTED: credential]` 자동 마스킹, 제어 줄 필터링, `Commentary`와 `Final` 턴 구분 |
+
+내보낸 대화 기록 발췌([전체 파일 열기](docs/notes/conversations/2026-12-03-layer1-zero-config-redaction-dialogue.md)):
+
+```markdown
+# Layer 1 Zero-Config Redaction Decision: Visible Dialogue Record
+
+- Status: NON-AUTHORITATIVE
+- Completeness: COMPLETE
+- Tool: claude-code
+- Date: 2026-12-03
+- Summary Note: [2026-12-03-layer1-zero-config-redaction](2026-12-03-layer1-zero-config-redaction.md)
+- Deterministic Filtering: embedded-control-lines: 1
+- Redactions: 3
+- Semantic Review: none
+
+### User
+
+... evaluate a design question: should we add a custom regex config flag to Layer 1
+(for example loading org rules from [REDACTED: local-path] to catch internal ticket IDs
+like ENG-4821 alongside secrets such as api_key=[REDACTED: credential], or keep Layer 1
+strictly zero-config and handle context-dependent identifiers in Layer 2 ...
+```
 
 ---
 

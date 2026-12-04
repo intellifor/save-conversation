@@ -5,6 +5,7 @@
 > 把你的智能体会话存进仓库：对话原文逐字保留，密钥自动清除，决策落到纸面。
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-6e5aff?style=flat-square)](LICENSE)
+[![Live Example](https://img.shields.io/badge/live_example-inspect_output-f59e0b?style=flat-square)](#真实对话导出样例)
 [![Agent Skills](https://img.shields.io/badge/Agent_Skills-compatible-16d3b4?style=flat-square)](https://agentskills.io)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776ab?style=flat-square)](#开发与测试)
 [![Dependencies: stdlib only](https://img.shields.io/badge/dependencies-stdlib_only-0a0a0c?style=flat-square)](#开发与测试)
@@ -15,6 +16,12 @@
 
 <img src=".github/social-preview.png" alt="save-conversation 生成的两个 Markdown 文件示例：一份由脚本导出、密钥已脱敏的对话记录，以及一份记录决策的摘要笔记。" width="100%" />
 
+<p align="center">
+  <a href="docs/notes/conversations/2026-12-03-layer1-zero-config-redaction.md"><img src="https://img.shields.io/badge/%E6%9F%A5%E7%9C%8B%E7%9C%9F%E5%AE%9E%E6%A0%B7%E4%BE%8B_--_%E5%86%B3%E7%AD%96%E6%91%98%E8%A6%81%E7%AC%94%E8%AE%B0-16d3b4?style=for-the-badge" alt="查看真实样例：决策摘要笔记" /></a>
+  &nbsp;&nbsp;
+  <a href="docs/notes/conversations/2026-12-03-layer1-zero-config-redaction-dialogue.md"><img src="https://img.shields.io/badge/%E6%9F%A5%E7%9C%8B%E7%9C%9F%E5%AE%9E%E6%A0%B7%E4%BE%8B_--_%E8%84%B1%E6%95%8F%E5%AF%B9%E8%AF%9D%E8%AE%B0%E5%BD%95-6e5aff?style=for-the-badge" alt="查看真实样例：脱敏对话记录" /></a>
+</p>
+
 Save Conversation SKILL 会采集、脱敏并提炼 AI 编程智能体会话中的可见内容，生成两份互相链接、不具权威性的 Markdown 文件：一份逐字保留、格式确定的对话记录，以及一份整理过的摘要笔记，记录已确认的决策、候选方案和待跟进事项。这样，探索性的聊天历史就能与权威的项目文档清楚地分开。
 
 对话记录由脚本确定性地导出，并经过两层脱敏：先自动清除凭据、密钥和本地路径，再由模型做语义片段审查。整个过程不需要模型重新输入消息正文。它不依赖任何预装的私有钩子，可以直接安装到任何标准的智能体运行环境（包括 Claude Code、Codex、Cursor、Windsurf、Cline、Gemini CLI、OpenCode、Antigravity 等），开箱即用。
@@ -22,6 +29,39 @@ Save Conversation SKILL 会采集、脱敏并提炼 AI 编程智能体会话中�
 这是一个独立的技能仓库，遵循开放的 [Agent Skills (agentskills.io)](https://agentskills.io) 规范。
 
 > 本文档译自 [英文版 README](README.md)。两者不一致时，以英文版为准。
+
+---
+
+## 真实对话导出样例
+
+本仓库在自身的架构讨论中直接使用了 `save-conversation`（保存在 [`docs/notes/conversations/`](docs/notes/conversations/) 下），并已通过 `export_dialogue.py --verify` 逐字节校验：
+
+| 真实生成文件 | 文件定位 | 可查看的核心效果 |
+| :--- | :--- | :--- |
+| **[2026-12-03-layer1-zero-config-redaction.md](docs/notes/conversations/2026-12-03-layer1-zero-config-redaction.md)** | 决策摘要笔记 | `NON-AUTHORITATIVE` 标识、已确认架构决策、候选方案权衡、暂缓项与待办清单 |
+| **[2026-12-03-layer1-zero-config-redaction-dialogue.md](docs/notes/conversations/2026-12-03-layer1-zero-config-redaction-dialogue.md)** | 逐字脱敏对话记录 | `claude-code` 原生提取（`COMPLETE`）、`[REDACTED: local-path]` 与 `[REDACTED: credential]` 自动脱敏、控制指令过滤及 `Commentary` / `Final` 轮次区分 |
+
+导出的对话记录节选（[点击查看完整文件](docs/notes/conversations/2026-12-03-layer1-zero-config-redaction-dialogue.md)）：
+
+```markdown
+# Layer 1 Zero-Config Redaction Decision: Visible Dialogue Record
+
+- Status: NON-AUTHORITATIVE
+- Completeness: COMPLETE
+- Tool: claude-code
+- Date: 2026-12-03
+- Summary Note: [2026-12-03-layer1-zero-config-redaction](2026-12-03-layer1-zero-config-redaction.md)
+- Deterministic Filtering: embedded-control-lines: 1
+- Redactions: 3
+- Semantic Review: none
+
+### User
+
+... evaluate a design question: should we add a custom regex config flag to Layer 1
+(for example loading org rules from [REDACTED: local-path] to catch internal ticket IDs
+like ENG-4821 alongside secrets such as api_key=[REDACTED: credential], or keep Layer 1
+strictly zero-config and handle context-dependent identifiers in Layer 2 ...
+```
 
 ---
 
